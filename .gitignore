@@ -1,0 +1,40 @@
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+*.tfplan
+crash.log
+
+# Preserve provider dependency lock file
+!**/.terraform.lock.hcl
+
+# AWS credentials and private keys
+.aws/
+credentials
+*.pem
+
+# Kubernetes credentials
+kubeconfig
+kubeconfig.yaml
+.kube/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
