@@ -1,4 +1,7 @@
-# Terraform
+
+# ==========================================
+# TERRAFORM
+# ==========================================
 **/.terraform/*
 *.tfstate
 *.tfstate.*
@@ -6,35 +9,70 @@
 !*.tfvars.example
 *.tfplan
 crash.log
+crash.*.log
 
-# Preserve provider dependency lock file
+# Preserve Terraform provider dependency lock file
 !**/.terraform.lock.hcl
 
-# AWS credentials and private keys
+
+# ==========================================
+# AWS CREDENTIALS AND SECRETS
+# ==========================================
 .aws/
 credentials
 *.pem
+*.key
 
-# Kubernetes credentials
-kubeconfig
-kubeconfig.yaml
+
+# ==========================================
+# KUBERNETES CREDENTIALS
+# ==========================================
 .kube/
+kubeconfig
+kubeconfig.*
+**/kubeconfig
+**/kubeconfig.*
 
-# Environment secrets
+
+# ==========================================
+# ENVIRONMENT VARIABLES AND SECRETS
+# ==========================================
 .env
 .env.*
 !.env.example
 
-# Python
+
+# ==========================================
+# PYTHON
+# ==========================================
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
 venv/
 .venv/
 
-# IDE
+
+# ==========================================
+# DOCKER
+# ==========================================
+.docker/
+
+
+# ==========================================
+# IDE AND EDITOR FILES
+# ==========================================
 .vscode/
 .idea/
 
-# OS
+
+# ==========================================
+# OPERATING SYSTEM FILES
+# ==========================================
 .DS_Store
 Thumbs.db
+
+
+# ==========================================
+# LOG FILES
+# ==========================================
+*.log
