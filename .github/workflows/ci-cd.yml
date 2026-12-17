@@ -54,7 +54,7 @@ jobs:
 
       # 5. Scan locally built Docker image using Trivy
       - name: Scan Docker image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: 794038218083.dkr.ecr.ap-south-1.amazonaws.com/aws-cicd-platform-app:${{ github.sha }}
           format: table
