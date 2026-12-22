@@ -125,17 +125,53 @@ jobs:
             devops-app={image_uri} \
             --namespace devops-platform
 
-          echo "Waiting for rollout..."
+          echo "Waiting for new rollout..."
 
-          sudo kubectl rollout status deployment/devops-app \
+          if sudo kubectl rollout status deployment/devops-app \
             --namespace devops-platform \
-            --timeout=180s
+            --timeout=180s; then
 
-          echo "Deployment verification..."
+            echo "SUCCESS: New deployment is healthy."
+
+          else
+            ROLLOUT_STATUS=$?
+
+            echo "ERROR: New deployment failed."
+            echo "Starting automatic rollback..."
+
+            if sudo kubectl rollout undo deployment/devops-app \
+              --namespace devops-platform; then
+
+              echo "Waiting for previous version to recover..."
+
+              if sudo kubectl rollout status deployment/devops-app \
+                --namespace devops-platform \
+                --timeout=180s; then
+
+                echo "ROLLBACK SUCCESSFUL."
+                echo "Previous application version has been restored."
+
+              else
+                echo "CRITICAL: Rollback was initiated but recovery failed."
+              fi
+
+            else
+              echo "CRITICAL: Kubernetes rollback command failed."
+            fi
+
+            sudo kubectl get deployment,pods \
+              --namespace devops-platform || true
+
+            exit "$ROLLOUT_STATUS"
+          fi
+
+          echo "Final deployment verification..."
 
           sudo kubectl get deployment,pods,services \
             --namespace devops-platform
           """
+
+
 
           request = {
               "DocumentName": "AWS-RunShellScript",
@@ -167,7 +203,7 @@ jobs:
               command_id = json.loads(result.stdout)["Command"]["CommandId"]
               print(f"SSM Command ID: {command_id}")
 
-              for attempt in range(60):
+              for attempt in range(120):
                   time.sleep(5)
 
                   response = subprocess.run(
@@ -183,7 +219,7 @@ jobs:
                   )
 
                   if response.returncode != 0:
-                      if attempt < 59:
+                      if attempt < 119:
                           continue
                       raise RuntimeError(response.stderr)
 
