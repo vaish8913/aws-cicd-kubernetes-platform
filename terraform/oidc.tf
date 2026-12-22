@@ -19,10 +19,8 @@ resource "aws_iam_role" "github_actions" {
         Condition = {
           StringEquals = {
             "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-          }
 
-          StringLike = {
-            "token.actions.githubusercontent.com:sub" = "repo:vaish8913/aws-cicd-kubernetes-platform:ref:refs/heads/main"
+            "token.actions.githubusercontent.com:sub" = "repo:vaish8913@319318002/aws-cicd-kubernetes-platform@1498050328:ref:refs/heads/main"
           }
         }
       }
