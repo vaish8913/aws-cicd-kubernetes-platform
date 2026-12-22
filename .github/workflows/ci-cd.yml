@@ -1,3 +1,4 @@
+
 name: AWS CI-CD Pipeline
 
 on:
@@ -17,10 +18,11 @@ env:
   ECR_REPOSITORY: aws-cicd-platform-app
   ECR_REGISTRY: 794038218083.dkr.ecr.ap-south-1.amazonaws.com
   IMAGE_TAG: ${{ github.sha }}
+  EC2_INSTANCE_ID: i-03334aa5eea162304
 
 jobs:
-  build-and-push:
-    name: Test, Scan and Push Docker Image
+  build-and-deploy:
+    name: Test, Scan, Push and Deploy
     runs-on: ubuntu-latest
 
     steps:
@@ -64,31 +66,7 @@ jobs:
           vuln-type: os,library
           severity: CRITICAL,HIGH
 
-      # 7. Debug GitHub OIDC claims
-      - name: Debug GitHub OIDC claims
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const token = await core.getIDToken('sts.amazonaws.com');
-            const payload = token.split('.')[1];
-            const claims = JSON.parse(
-              Buffer.from(payload, 'base64url').toString()
-            );
-
-            for (const key of [
-              'sub',
-              'aud',
-              'repository',
-              'repository_id',
-              'repository_owner_id',
-              'ref',
-              'environment'
-            ]) {
-              core.info(`${key}: ${claims[key] ?? 'not present'}`);
-            }
-
-      # 8. Authenticate to AWS using GitHub OIDC
+      # 7. Authenticate to AWS using GitHub OIDC
       - name: Configure AWS credentials
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: aws-actions/configure-aws-credentials@v4
@@ -96,13 +74,139 @@ jobs:
           role-to-assume: arn:aws:iam::794038218083:role/aws-cicd-platform-github-actions-role
           aws-region: ${{ env.AWS_REGION }}
 
-      # 9. Login to Amazon ECR
+      # 8. Login to Amazon ECR
       - name: Login to Amazon ECR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: aws-actions/amazon-ecr-login@v2
 
-      # 10. Push Docker image to ECR
+      # 9. Push Docker image to ECR
       - name: Push Docker image to ECR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+
+      # 10. Deploy to Kubernetes through AWS SSM
+      - name: Deploy application through SSM
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          IMAGE_URI: ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPOSITORY }}:${{ env.IMAGE_TAG }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+          import tempfile
+          import time
+
+          region = os.environ["AWS_REGION"]
+          instance_id = os.environ["EC2_INSTANCE_ID"]
+          image_uri = os.environ["IMAGE_URI"]
+          registry = os.environ["ECR_REGISTRY"]
+
+          remote_script = f"""#!/bin/bash
+          set -euo pipefail
+
+          echo "Refreshing ECR authentication..."
+
+          ECR_PASSWORD="$(aws ecr get-login-password --region {region})"
+
+          sudo kubectl create secret docker-registry ecr-registry-secret \
+            --namespace devops-platform \
+            --docker-server={registry} \
+            --docker-username=AWS \
+            --docker-password="$ECR_PASSWORD" \
+            --dry-run=client -o yaml | sudo kubectl apply -f -
+
+          unset ECR_PASSWORD
+
+          echo "Updating Kubernetes Deployment..."
+
+          sudo kubectl set image deployment/devops-app \
+            devops-app={image_uri} \
+            --namespace devops-platform
+
+          echo "Waiting for rollout..."
+
+          sudo kubectl rollout status deployment/devops-app \
+            --namespace devops-platform \
+            --timeout=180s
+
+          echo "Deployment verification..."
+
+          sudo kubectl get deployment,pods,services \
+            --namespace devops-platform
+          """
+
+          request = {
+              "DocumentName": "AWS-RunShellScript",
+              "InstanceIds": [instance_id],
+              "Comment": "Deploy AWS CI-CD application to K3s",
+              "Parameters": {
+                  "commands": [remote_script]
+              }
+          }
+
+          with tempfile.NamedTemporaryFile(
+              mode="w", suffix=".json", delete=False
+          ) as request_file:
+              json.dump(request, request_file)
+              request_path = request_file.name
+
+          try:
+              result = subprocess.run(
+                  [
+                      "aws", "ssm", "send-command",
+                      "--cli-input-json", f"file://{request_path}",
+                      "--region", region
+                  ],
+                  capture_output=True,
+                  text=True,
+                  check=True
+              )
+
+              command_id = json.loads(result.stdout)["Command"]["CommandId"]
+              print(f"SSM Command ID: {command_id}")
+
+              for attempt in range(60):
+                  time.sleep(5)
+
+                  response = subprocess.run(
+                      [
+                          "aws", "ssm", "get-command-invocation",
+                          "--command-id", command_id,
+                          "--instance-id", instance_id,
+                          "--region", region,
+                          "--output", "json"
+                      ],
+                      capture_output=True,
+                      text=True
+                  )
+
+                  if response.returncode != 0:
+                      if attempt < 59:
+                          continue
+                      raise RuntimeError(response.stderr)
+
+                  invocation = json.loads(response.stdout)
+                  status = invocation["Status"]
+                  print(f"Deployment status: {status}")
+
+                  if status == "Success":
+                      print(invocation.get("StandardOutputContent", ""))
+                      break
+
+                  if status in [
+                      "Failed", "TimedOut", "Cancelled",
+                      "Undeliverable", "Terminated"
+                  ]:
+                      print(invocation.get("StandardOutputContent", ""))
+                      print(invocation.get("StandardErrorContent", ""))
+                      raise RuntimeError(
+                          f"SSM deployment failed: {status}"
+                      )
+              else:
+                  raise TimeoutError("SSM deployment timed out.")
+
+          finally:
+              os.remove(request_path)
+          PY

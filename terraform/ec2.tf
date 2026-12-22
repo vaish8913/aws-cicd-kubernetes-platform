@@ -22,7 +22,7 @@ data "aws_ami" "ubuntu" {
 
 # Create EC2 instance
 resource "aws_instance" "devops" {
-  ami                         = data.aws_ami.ubuntu.id
+  ami                         = "ami-07a348a62693d5f3f"
   instance_type               = "t3.medium"
   subnet_id                   = aws_subnet.public.id
   vpc_security_group_ids      = [aws_security_group.ec2.id]

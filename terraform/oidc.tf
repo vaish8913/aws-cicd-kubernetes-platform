@@ -81,5 +81,39 @@ resource "aws_iam_role_policy" "github_ecr_push" {
     ]
   })
 }
+# Allow GitHub Actions to deploy the application through SSM
+resource "aws_iam_role_policy" "github_ssm_deploy" {
+  name = "github-actions-ssm-deploy-policy"
+  role = aws_iam_role.github_actions.id
 
+  policy = jsonencode({
+    Version = "2012-10-17"
+
+    Statement = [
+      {
+        Sid    = "AllowSSMDeploymentToSpecificEC2"
+        Effect = "Allow"
+
+        Action = [
+          "ssm:SendCommand"
+        ]
+
+        Resource = [
+          "arn:aws:ssm:ap-south-1::document/AWS-RunShellScript",
+          "arn:aws:ec2:ap-south-1:794038218083:instance/i-03334aa5eea162304"
+        ]
+      },
+      {
+        Sid    = "AllowReadingCommandResults"
+        Effect = "Allow"
+
+        Action = [
+          "ssm:GetCommandInvocation"
+        ]
+
+        Resource = "*"
+      }
+    ]
+  })
+}
 
