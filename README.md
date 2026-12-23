@@ -28,7 +28,9 @@ GitHub → GitHub Actions → AWS IAM OIDC → Amazon ECR → AWS EC2 / K3s → 
 Prometheus and Grafana provide infrastructure and Kubernetes observability.
 
 Terraform provisions and manages AWS infrastructure.
+## Architecture
 
+![AWS DevOps Architecture](docs/architecture.md)
 ## 4. Technology Stack
 
 | Category | Technology |
