@@ -1,4 +1,4 @@
-
+```mermaid
 flowchart TD
     A["Developer"] --> B["GitHub Repository"]
     B --> C["GitHub Actions CI/CD"]
@@ -33,3 +33,4 @@ flowchart TD
     U --> V["Terraform Remote State"]
 
     O -. "Future integration" .-> W["Grafana - Planned"]
+```
